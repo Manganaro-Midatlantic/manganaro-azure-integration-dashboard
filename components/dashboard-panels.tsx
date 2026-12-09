@@ -161,7 +161,9 @@ export function IntegrationList({
 	runs,
 	selectedRunId,
 	onSelect,
+	resolved = {},
 }: {
+	resolved?: Record<string, { note: string }>;
 	runs: IntegrationRun[];
 	selectedRunId: string | undefined;
 	onSelect: (run: IntegrationRun) => void;
@@ -170,7 +172,8 @@ export function IntegrationList({
 		<ul className="flex-1 overflow-y-auto p-1.5 space-y-1">
 			{runs.map((run) => {
 				const selected = run.id === selectedRunId;
-				const ok = run.errorCount === 0 && run.status === "Succeeded";
+				const res = resolved[run.id];
+				const ok = !!res || (run.errorCount === 0 && run.status === "Succeeded");
 				return (
 					<li key={run.id}>
 						<button
@@ -187,8 +190,8 @@ export function IntegrationList({
 									{run.name}
 								</span>
 								{run.errorCount > 0 && (
-									<span className="ml-auto shrink-0 rounded-full bg-red-500/10 text-red-400 px-2 py-0.5 text-xs font-semibold">
-										{run.errorCount}
+									<span className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${res ? "bg-emerald-500/10 text-emerald-400" : "bg-red-500/10 text-red-400"}`}>
+										{res ? "✓ " : ""}{run.errorCount}
 									</span>
 								)}
 							</div>

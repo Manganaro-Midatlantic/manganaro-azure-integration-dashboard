@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import type {
@@ -90,9 +91,10 @@ export default function Dashboard({
 	);
 
 	// Persisted per-day, per-integration "resolved" marker for runs with errors.
-	const [resolvedFlags, setResolvedFlags] = useState<Record<string, boolean>>(
+	const [resolvedFlags, setResolvedFlags] = useState<Record<string, { note: string }>>(
 		{},
 	);
+	const [notePrompt, setNotePrompt] = useState<{ runId: string; text: string } | null>(null);
 	useEffect(() => {
 		const day = data.currentDay;
 		let alive = true;
@@ -104,15 +106,25 @@ export default function Dashboard({
 		};
 	}, [data.currentDay]);
 
-	const toggleResolved = useCallback(
-		(runId: string) => {
+	const saveResolved = useCallback(
+		(runId: string, resolved: boolean, note = "") => {
 			const day = data.currentDay;
 			if (!day) return;
-			const next = !resolvedFlags[runId];
-			setResolvedFlags((prev) => ({ ...prev, [runId]: next }));
-			setResolved(day, runId, next).then((res) => {
+			const prevInfo = resolvedFlags[runId];
+			setResolvedFlags((prev) => {
+				const n = { ...prev };
+				if (resolved) n[runId] = { note };
+				else delete n[runId];
+				return n;
+			});
+			setResolved(day, runId, resolved, note).then((res) => {
 				if ("error" in res) {
-					setResolvedFlags((prev) => ({ ...prev, [runId]: !next }));
+					setResolvedFlags((prev) => {
+						const n = { ...prev };
+						if (prevInfo) n[runId] = prevInfo;
+						else delete n[runId];
+						return n;
+					});
 				}
 			});
 		},
@@ -463,6 +475,7 @@ export default function Dashboard({
 								runs={visibleRuns}
 								selectedRunId={selectedRunId}
 								onSelect={selectRun}
+								resolved={resolvedFlags}
 							/>
 						</aside>
 						<DragHandle
@@ -512,13 +525,58 @@ export default function Dashboard({
 								>
 									<input
 										type="checkbox"
-										checked={resolvedFlags[selectedRun.id] ?? false}
-										onChange={() => toggleResolved(selectedRun.id)}
+										checked={!!resolvedFlags[selectedRun.id]}
+										onChange={() =>
+											resolvedFlags[selectedRun.id]
+												? saveResolved(selectedRun.id, false)
+												: setNotePrompt({ runId: selectedRun.id, text: "" })
+										}
 										className="h-4 w-4 accent-emerald-500"
 									/>
 									Resolved?
 								</label>
 							)}
+							{notePrompt && createPortal(
+								<div
+									className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
+									onClick={() => setNotePrompt(null)}
+								>
+									<form
+										className="w-full max-w-md rounded-xl bg-slate-900 p-5 ring-1 ring-slate-700 shadow-xl"
+										onClick={(e) => e.stopPropagation()}
+										onSubmit={(e) => {
+											e.preventDefault();
+											saveResolved(notePrompt.runId, true, notePrompt.text.trim());
+											setNotePrompt(null);
+										}}
+									>
+										<h3 className="mb-3 font-semibold text-slate-100">Resolution note</h3>
+										<textarea
+											autoFocus
+											rows={4}
+											maxLength={2000}
+											value={notePrompt.text}
+											onChange={(e) => setNotePrompt({ ...notePrompt, text: e.target.value })}
+											onKeyDown={(e) => {
+												if (e.key === "Enter" && !e.shiftKey) {
+													e.preventDefault();
+													e.currentTarget.form?.requestSubmit();
+												}
+											}}
+											placeholder="What fixed it? (optional)"
+											className="w-full rounded-lg bg-slate-800 p-2 text-sm text-slate-100 ring-1 ring-slate-600 focus:outline-none focus:ring-emerald-500"
+										/>
+										<div className="mt-3 flex justify-end gap-2">
+											<button type="button" onClick={() => setNotePrompt(null)} className="rounded-lg px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-800">
+												Cancel
+											</button>
+											<button type="submit" className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-emerald-500">
+												Mark resolved
+											</button>
+										</div>
+									</form>
+								</div>
+							,document.body)}
 							<div className="ml-auto flex items-center gap-2.5">
 								{[
 									[
@@ -569,6 +627,17 @@ export default function Dashboard({
 								))}
 							</div>
 						</section>
+					)}
+
+					{selectedRun && resolvedFlags[selectedRun.id] && (
+						<div className="rounded-xl bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-200 ring-1 ring-emerald-500/30">
+							<span className="font-semibold">Resolved</span>
+							{resolvedFlags[selectedRun.id].note ? (
+								<span className="whitespace-pre-wrap"> — {resolvedFlags[selectedRun.id].note}</span>
+							) : (
+								<span className="text-emerald-300/60"> (no note)</span>
+							)}
+						</div>
 					)}
 
 					{/* Activity groups */}

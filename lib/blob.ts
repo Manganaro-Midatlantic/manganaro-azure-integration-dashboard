@@ -109,24 +109,31 @@ export async function uploadCsv(blobName: string, text: string): Promise<void> {
  *  this mutates freely. */
 const resolvedBlobName = (day: string) => `${day}.resolved.json`;
 
-/** Which of a day's integrations have been marked resolved. Empty when none yet. */
-export async function loadResolvedFlags(day: string): Promise<Record<string, boolean>> {
+export type ResolvedInfo = { note: string };
+
+/** Which of a day's integrations have been marked resolved, with their notes. Empty when none yet. */
+export async function loadResolvedFlags(day: string): Promise<Record<string, ResolvedInfo>> {
   try {
-    return JSON.parse(await loadBlobText(resolvedBlobName(day)));
+    const raw: Record<string, true | ResolvedInfo> = JSON.parse(await loadBlobText(resolvedBlobName(day)));
+    // Older blobs stored plain `true`; normalise.
+    return Object.fromEntries(
+      Object.entries(raw).map(([k, v]) => [k, v === true ? { note: "" } : v]),
+    );
   } catch (e) {
     if ((e as { statusCode?: number }).statusCode === 404) return {};
     throw e;
   }
 }
 
-/** Mark (or unmark) one integration resolved for a day, persisted to blob. */
+/** Mark (with optional note) or unmark one integration resolved for a day, persisted to blob. */
 export async function setResolvedFlag(
   day: string,
   runId: string,
   resolved: boolean,
+  note = "",
 ): Promise<void> {
   const flags = await loadResolvedFlags(day);
-  if (resolved) flags[runId] = true;
+  if (resolved) flags[runId] = { note };
   else delete flags[runId];
   await uploadText(resolvedBlobName(day), JSON.stringify(flags), "application/json");
 }

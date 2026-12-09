@@ -7,6 +7,7 @@ import {
   loadBlobText,
   loadResolvedFlags,
   setResolvedFlag,
+  type ResolvedInfo,
 } from "@/lib/blob";
 import { captureRunLog, RUN_ID } from "@/lib/capture";
 import { parseDashboardData } from "@/lib/data";
@@ -117,7 +118,7 @@ export async function loadRunLog(path: string): Promise<LogResult> {
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Which of a day's integrations are marked resolved, keyed by IntegrationRun id. */
-export async function getResolvedFlags(day: string): Promise<Record<string, boolean>> {
+export async function getResolvedFlags(day: string): Promise<Record<string, ResolvedInfo>> {
   if (!isBlobConfigured() || !DAY.test(day)) return {};
   try {
     return await loadResolvedFlags(day);
@@ -132,12 +133,13 @@ export async function setResolved(
   day: string,
   runId: string,
   resolved: boolean,
+  note = "",
 ): Promise<{ ok: true } | { error: string }> {
   if (!isBlobConfigured()) return { error: "Blob storage not configured" };
   if (!DAY.test(day)) return { error: "Invalid day" };
   if (!runId) return { error: "Missing runId" };
   try {
-    await setResolvedFlag(day, runId, resolved);
+    await setResolvedFlag(day, runId, resolved, note.slice(0, 2000));
     return { ok: true };
   } catch (e) {
     console.error("[setResolved] failed:", e);
